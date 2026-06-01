@@ -1,11 +1,21 @@
 import { NextResponse } from "next/server";
 import { checkMeetingAvailability } from "@/lib/redde/availability";
 import { generateAiReply } from "@/lib/redde/ai";
-import { preReservedMeetingMessage } from "@/lib/redde/constants";
+import { requireRole } from "@/lib/redde/auth";
+import {
+  autoReplyBlockedStatuses,
+  followUpEligibleStatuses,
+  meetingTimeFormatFallbackMessage,
+  preReservedMeetingMessage,
+} from "@/lib/redde/constants";
 import { getLeadContext, requireSupabase, saveMessage, updateLeadStatus } from "@/lib/redde/repository";
-import { extractMeetingSuggestion } from "@/lib/redde/scheduling";
+import { extractMeetingSuggestion, hasVagueMeetingTime } from "@/lib/redde/scheduling";
+import { hasMeetingIntent } from "@/lib/redde/scoring";
 
 export async function POST(request: Request) {
+  const auth = await requireRole(request, ["admin", "sdr"]);
+  if (auth instanceof NextResponse) return auth;
+
   const body = await request.json();
   const { lead_id, conversation_id, message } = body;
 
@@ -22,10 +32,10 @@ export async function POST(request: Request) {
     content: message,
   });
 
-  if (lead.ai_paused) {
+  if (lead.ai_paused || autoReplyBlockedStatuses.includes(lead.status)) {
     return NextResponse.json({
       reply: null,
-      status: "paused",
+      status: lead.ai_paused ? "paused" : lead.status,
       handoff_required: false,
     });
   }
@@ -68,6 +78,22 @@ export async function POST(request: Request) {
     });
   }
 
+  if (hasMeetingIntent(message) || hasVagueMeetingTime(message)) {
+    await saveMessage({
+      leadId: lead_id,
+      conversationId: conversation_id,
+      senderType: "ai",
+      content: meetingTimeFormatFallbackMessage,
+    });
+    await updateLeadStatus(lead_id, "meeting_requested");
+
+    return NextResponse.json({
+      reply: meetingTimeFormatFallbackMessage,
+      status: "meeting_requested",
+      handoff_required: false,
+    });
+  }
+
   const ai = await generateAiReply({ lead, latestMessage: message, history: messages });
 
   await saveMessage({
@@ -78,6 +104,7 @@ export async function POST(request: Request) {
   });
   await updateLeadStatus(lead_id, ai.status, {
     last_ai_message_at: new Date().toISOString(),
+    next_followup_at: followUpEligibleStatuses.includes(ai.status) ? lead.next_followup_at : null,
   });
 
   return NextResponse.json({

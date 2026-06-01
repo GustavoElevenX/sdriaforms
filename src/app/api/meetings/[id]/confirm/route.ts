@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { createCalendarEvent } from "@/lib/integrations/google-calendar";
 import { sendWhatsAppMessage } from "@/lib/integrations/whatsapp";
+import { requireRole } from "@/lib/redde/auth";
 import { confirmedMeetingMessage } from "@/lib/redde/constants";
 import { checkMeetingAvailability } from "@/lib/redde/availability";
-import { requireSupabase } from "@/lib/redde/repository";
+import { requireSupabase, saveMessage } from "@/lib/redde/repository";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const auth = await requireRole(request, ["admin", "sdr"]);
+  if (auth instanceof NextResponse) return auth;
+
   const { id } = await context.params;
-  const { user_id } = await request.json().catch(() => ({}));
   const supabase = requireSupabase();
 
   const { data: meeting, error: meetingError } = await supabase
@@ -47,7 +50,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     .update({
       status: "confirmed",
       google_calendar_event_id: calendar.ok ? calendar.eventId : null,
-      confirmed_by: user_id ?? null,
+      confirmed_by: auth.userId,
       confirmed_at: now,
       updated_at: now,
     })
@@ -56,8 +59,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   await supabase.from("leads").update({ status: "meeting_confirmed", updated_at: now }).eq("id", meeting.lead_id);
 
   const message = confirmedMeetingMessage(meeting.requested_date, meeting.requested_start_time.slice(0, 5));
+  const { data: conversation } = await supabase
+    .from("conversations")
+    .select("id")
+    .eq("lead_id", meeting.lead_id)
+    .maybeSingle();
+  await saveMessage({
+    leadId: meeting.lead_id,
+    conversationId: conversation?.id,
+    senderType: "ai",
+    content: message,
+  });
   await sendWhatsAppMessage(meeting.leads.phone_number, message);
 
   return NextResponse.json({ ok: true, calendar });
 }
-

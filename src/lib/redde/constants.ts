@@ -24,6 +24,18 @@ export const leadStatusLabels: Record<LeadStatus, string> = {
   invalid_candidate: "Candidato / currículo",
 };
 
+export const autoReplyBlockedStatuses: LeadStatus[] = [
+  "meeting_confirmed",
+  "closed_won",
+  "closed_lost",
+  "not_responded",
+  "invalid_candidate",
+  "human_took_over",
+  "paused",
+];
+
+export const followUpEligibleStatuses: LeadStatus[] = ["ai_active", "waiting_lead_reply", "qualified"];
+
 export const lossReasonLabels = {
   not_responded: "Não respondeu",
   not_decision_maker: "Não é decisor",
@@ -98,3 +110,10 @@ export const preReservedMeetingMessage = (date: string, time: string) =>
 export const confirmedMeetingMessage = (date: string, time: string) =>
   `Reunião confirmada.\n\nData: ${date}\nHorário: ${time}\nDuração: 30 minutos\n\nNa conversa, a Redde People vai entender melhor o cenário da sua empresa e onde o processo de contratação pode estar falhando.`;
 
+export const meetingTimeFormatFallbackMessage =
+  "Perfeito. Para eu deixar pré-reservado corretamente, me envia nesse formato?\n\nExemplo: 04/06 às 10h";
+
+export const rejectedMeetingMessage = (suggestion?: string) =>
+  suggestion
+    ? `Esse horário não ficou disponível aqui.\n\nPode ser ${suggestion}?`
+    : "Esse horário não ficou disponível aqui.\n\nPode me enviar outra opção no formato dia/mês às hora?\n\nExemplo: 04/06 às 10h";

@@ -3,6 +3,7 @@ import { checkMeetingAvailability } from "../src/lib/redde/availability";
 import { parseLeadFormMessage } from "../src/lib/redde/parser";
 import { extractMeetingSuggestion } from "../src/lib/redde/scheduling";
 import { hasCandidateIntent, scoreLead } from "../src/lib/redde/scoring";
+import { toSaoPauloDateTime } from "../src/lib/integrations/google-calendar";
 
 describe("parseLeadFormMessage", () => {
   it("maps Meta form variations to structured fields", () => {
@@ -25,6 +26,13 @@ Qual sua urgência para resolver isso?: Preciso resolver agora`);
     expect(parsed.company_size).toBe("16 a 50");
     expect(parsed.main_problem).toBe("Contratamos errado com frequência");
     expect(parsed.urgency).toBe("Preciso resolver agora");
+  });
+
+  it("does not treat phone_number_verified as phone", () => {
+    const parsed = parseLeadFormMessage(`phone_number_verified: false
+Phone number: +5598999990000`);
+
+    expect(parsed.phone_number).toBe("+5598999990000");
   });
 });
 
@@ -74,5 +82,11 @@ describe("extractMeetingSuggestion", () => {
   it("extracts tomorrow at 10h", () => {
     const result = extractMeetingSuggestion("Pode ser amanhã às 10h?", new Date("2026-06-01T12:00:00"));
     expect(result).toEqual({ date: "2026-06-02", startTime: "10:00", endTime: "10:30" });
+  });
+});
+
+describe("Google Calendar timezone", () => {
+  it("keeps the requested Brasília hour with explicit offset", () => {
+    expect(toSaoPauloDateTime("2026-06-02", "10:00")).toBe("2026-06-02T10:00:00-03:00");
   });
 });

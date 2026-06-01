@@ -50,3 +50,27 @@ export function extractMeetingSuggestion(text: string, now = new Date()) {
     endTime: endTimeFromStart(startTime),
   };
 }
+
+export function hasVagueMeetingTime(text: string) {
+  const normalized = text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+  return [
+    "manha",
+    "de manha",
+    "tarde",
+    "a tarde",
+    "depois do almoco",
+    "segunda",
+    "terca",
+    "quarta",
+    "quinta",
+    "sexta",
+    "qualquer horario",
+    "qualquer hora",
+    "proxima",
+    "proximo",
+  ].some((term) => normalized.includes(term));
+}

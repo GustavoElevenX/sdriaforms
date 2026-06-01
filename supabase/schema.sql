@@ -160,9 +160,16 @@ create or replace function current_user_role()
 returns text
 language sql
 stable
+security definer
+set search_path = public
 as $$
   select coalesce((select role from profiles where id = auth.uid()), 'viewer');
 $$;
+
+create policy "Users can read their own profile" on profiles for select to authenticated using (id = auth.uid());
+create policy "Admin can read all profiles" on profiles for select to authenticated using (current_user_role() = 'admin');
+create policy "Admin can manage profiles" on profiles for all to authenticated using (current_user_role() = 'admin') with check (current_user_role() = 'admin');
+create policy "Service role manages profiles" on profiles for all to service_role using (true) with check (true);
 
 create policy "Authenticated users can read operational data" on leads for select to authenticated using (true);
 create policy "SDR and admin can update leads" on leads for update to authenticated using (current_user_role() in ('admin', 'sdr'));
@@ -189,4 +196,3 @@ create policy "Service role manages business hours" on business_hours for all to
 
 create policy "Admin can read audit logs" on audit_logs for select to authenticated using (current_user_role() = 'admin');
 create policy "Service role manages audit logs" on audit_logs for all to service_role using (true) with check (true);
-

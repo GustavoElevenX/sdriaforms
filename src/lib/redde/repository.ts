@@ -1,5 +1,6 @@
 import { addHours } from "date-fns";
 import { getSupabaseAdmin } from "../integrations/supabase";
+import { autoReplyBlockedStatuses, followUpEligibleStatuses } from "./constants";
 import { parseLeadFormMessage } from "./parser";
 import { scoreLead } from "./scoring";
 import type { Lead, LeadFormFields, LeadStatus } from "./types";
@@ -24,6 +25,11 @@ export async function createOrUpdateLeadFromMessage(rawMessage: string, fromPhon
     .eq("phone_number", phone)
     .maybeSingle();
 
+  const shouldScheduleFollowUp =
+    !existing ||
+    existing.status === "new" ||
+    (followUpEligibleStatuses.includes(existing.status) && !autoReplyBlockedStatuses.includes(existing.status));
+
   const payload = {
     ...parsed,
     phone_number: phone,
@@ -32,7 +38,7 @@ export async function createOrUpdateLeadFromMessage(rawMessage: string, fromPhon
     score_label: scoring.score_label,
     status: existing?.status ?? "new",
     last_message_at: new Date().toISOString(),
-    next_followup_at: addHours(new Date(), 2).toISOString(),
+    next_followup_at: shouldScheduleFollowUp ? addHours(new Date(), 2).toISOString() : existing?.next_followup_at ?? null,
   };
 
   const { data: lead, error } = existing

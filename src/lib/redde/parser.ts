@@ -2,7 +2,7 @@ import type { LeadFormFields } from "./types";
 
 const keyMap: Array<[RegExp, keyof Omit<LeadFormFields, "raw_message">]> = [
   [/^(full[_\s-]?name|nome completo|nome)$/i, "full_name"],
-  [/^(phone[_\s-]?number|phone[_\s-]?number[_\s-]?verified|telefone|celular)$/i, "phone_number"],
+  [/^(phone[_\s-]?number|telefone|celular)$/i, "phone_number"],
   [/^(email|e-mail)$/i, "email"],
   [/^(voce esta preenchendo este formulario como|você está preenchendo este formulário como|perfil|role[_\s-]?type)$/i, "role_type"],
   [/^(voce participa da decisao de contratacao da empresa|você participa da decisão de contratação da empresa|decision[_\s-]?involvement)$/i, "decision_involvement"],
@@ -54,4 +54,3 @@ export function parseLeadFormMessage(rawMessage: string): LeadFormFields {
 
   return parsed;
 }
-

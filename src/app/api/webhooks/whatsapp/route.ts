@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { MAIN_HUMAN_PHONE, preReservedMeetingMessage } from "@/lib/redde/constants";
+import {
+  autoReplyBlockedStatuses,
+  followUpEligibleStatuses,
+  MAIN_HUMAN_PHONE,
+  meetingTimeFormatFallbackMessage,
+  preReservedMeetingMessage,
+} from "@/lib/redde/constants";
 import { buildHumanAlert } from "@/lib/redde/messages";
 import { createOrUpdateLeadFromMessage, requireSupabase, saveMessage, updateLeadStatus } from "@/lib/redde/repository";
 import { extractWhatsAppTextMessages, sendWhatsAppMessage } from "@/lib/integrations/whatsapp";
 import { generateAiReply } from "@/lib/redde/ai";
-import { extractMeetingSuggestion } from "@/lib/redde/scheduling";
+import { extractMeetingSuggestion, hasVagueMeetingTime } from "@/lib/redde/scheduling";
 import { checkMeetingAvailability } from "@/lib/redde/availability";
+import { hasMeetingIntent } from "@/lib/redde/scoring";
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -41,8 +48,8 @@ export async function POST(request: NextRequest) {
       continue;
     }
 
-    if (lead.ai_paused) {
-      results.push({ lead_id: lead.id, skipped: "ai_paused" });
+    if (lead.ai_paused || autoReplyBlockedStatuses.includes(lead.status)) {
+      results.push({ lead_id: lead.id, skipped: lead.ai_paused ? "ai_paused" : "status_blocked" });
       continue;
     }
 
@@ -90,6 +97,19 @@ export async function POST(request: NextRequest) {
       continue;
     }
 
+    if (hasMeetingIntent(incoming.text) || hasVagueMeetingTime(incoming.text)) {
+      await updateLeadStatus(lead.id, "meeting_requested");
+      await saveMessage({
+        leadId: lead.id,
+        conversationId: conversation.id,
+        senderType: "ai",
+        content: meetingTimeFormatFallbackMessage,
+      });
+      await sendWhatsAppMessage(incoming.from, meetingTimeFormatFallbackMessage);
+      results.push({ lead_id: lead.id, reply: meetingTimeFormatFallbackMessage, needs_exact_meeting_time: true });
+      continue;
+    }
+
     const ai = await generateAiReply({
       lead: parsed,
       latestMessage: incoming.text,
@@ -99,7 +119,7 @@ export async function POST(request: NextRequest) {
 
     await updateLeadStatus(lead.id, ai.status, {
       last_ai_message_at: new Date().toISOString(),
-      next_followup_at: ai.status === "waiting_lead_reply" || ai.status === "ai_active" ? lead.next_followup_at : null,
+      next_followup_at: followUpEligibleStatuses.includes(ai.status) ? lead.next_followup_at : null,
     });
 
     await saveMessage({

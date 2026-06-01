@@ -20,8 +20,8 @@ export async function listCalendarBusySlots(date: string, startTime: string, end
   const calendar = getCalendarClient();
   if (!calendar) return [];
 
-  const timeMin = `${date}T${startTime}:00`;
-  const timeMax = `${date}T${endTime}:00`;
+  const timeMin = toSaoPauloDateTime(date, startTime);
+  const timeMax = toSaoPauloDateTime(date, endTime);
   const response = await calendar.freebusy.query({
     requestBody: {
       timeMin,
@@ -46,10 +46,10 @@ export async function createCalendarEvent(input: {
     return { ok: false, skipped: true, error: "Google Calendar credentials are not configured." };
   }
 
-  const start = `${input.date}T${input.startTime}:00`;
+  const start = toSaoPauloDateTime(input.date, input.startTime);
   const endDate = new Date(`${input.date}T${input.startTime}:00`);
   endDate.setMinutes(endDate.getMinutes() + DEFAULT_MEETING_DURATION_MINUTES);
-  const end = endDate.toISOString().slice(0, 19);
+  const end = toSaoPauloDateTime(input.date, `${String(endDate.getHours()).padStart(2, "0")}:${String(endDate.getMinutes()).padStart(2, "0")}`);
   const attendees = input.lead.email ? [{ email: input.lead.email }] : [];
 
   const event = await calendar.events.insert({
@@ -76,3 +76,6 @@ export async function createCalendarEvent(input: {
   return { ok: true, skipped: false, eventId: event.data.id };
 }
 
+export function toSaoPauloDateTime(date: string, time: string) {
+  return `${date}T${time.slice(0, 5)}:00-03:00`;
+}
